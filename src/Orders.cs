@@ -147,6 +147,6 @@ internal sealed partial class Circling : LedPilot
 		controlInputs.throttle = Mathf.Clamp01(trim + (speed - aircraft.speed) * 0.05f);
 		controlInputs.customAxis1 = 1f;
 		controlInputs.brake = 0f;
-		aircraft.autopilot.AutoAim((aircraft.transform.position + aim * 6f).ToGlobalPosition(), aimVelocity: true, ignoreCollisions: false, runwayAlign: false, 0.9f, 120f, followTerrain: false, 0f, Vector3.zero);
+		aircraft.autopilot.AutoAim((aircraft.transform.position + (aim + Others(aircraft.rb.position)) * 6f).ToGlobalPosition(), aimVelocity: true, ignoreCollisions: false, runwayAlign: false, 0.9f, 120f, followTerrain: false, 0f, Vector3.zero);
 	}
 }

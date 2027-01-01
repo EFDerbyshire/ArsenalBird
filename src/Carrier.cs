@@ -20,6 +20,8 @@ internal sealed class Drone
 	public Unit With; // whom it has joined as an escort
 	public int Slot; // its place in the wedge there (Escort.cs)
 	public bool Fresh = true; // a new order: its pilot starts afresh
+	public Vector3 Push; // what keeps it clear of the others in a fight, and when it last looked round (Pilots.cs)
+	public float Looked;
 	public float Looks, Quiet, Lost; // when it looks again for what it may attack; for how long it has found nothing, or not the target it was given
 }
 

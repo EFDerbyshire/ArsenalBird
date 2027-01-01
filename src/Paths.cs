@@ -75,6 +75,8 @@ internal static class Paths
 		return hers + new Vector3(Mathf.Clamp(miss.x * 0.12f, -60f, 60f), Mathf.Clamp(miss.y * 0.12f, -30f, 30f), Mathf.Clamp(closes, -15f, 110f));
 	}
 
+	internal const float Fights = 3f; // how much more it counts for one in a fight, which turns hard (check/home)
+
 	/// <summary>Keeps two apart on their way: what one adds to its velocity for another. away: from the other to it; faster: its velocity against the other's; led: both close to their waiting places, which lie some 35 m apart.</summary>
 	internal static Vector3 Push(Vector3 away, Vector3 faster, bool led = false)
 	{
@@ -85,6 +87,15 @@ internal static class Paths
 		var misses = away + faster * when; // how far apart they will be when they pass
 		if (misses.sqrMagnitude > pass * pass) return push;
 		return push + (misses.sqrMagnitude > 1f ? misses.normalized : Vector3.Cross(faster, Vector3.up).normalized) * (35f * (1f - misses.magnitude / pass));
+	}
+
+	/// <summary>Whether one of their own would be where rounds fired now go. there: where it is from the gun; goes: its velocity against the gun's; aim: where that points; rounds: m/s; reach: m.</summary>
+	internal static bool InTheWay(Vector3 there, Vector3 goes, Vector3 aim, float rounds, float reach)
+	{
+		var when = Vector3.Dot(there, aim) / Mathf.Max(rounds - Vector3.Dot(goes, aim), 1f);
+		if (when < 0f || when * rounds > reach) return false;
+		var meets = there + goes * when;
+		return (meets - aim * Vector3.Dot(meets, aim)).magnitude < 12f + 0.015f * when * rounds; // its wings, and how far the rounds scatter
 	}
 
 	/// <summary>Over or under her on its own it gets up or down first. from: where it is, goes: how it moves, both as seen from her, bank and all; up: how fast it wants to.</summary>

@@ -1,4 +1,5 @@
 using System.Linq;
+using HarmonyLib;
 using UnityEngine;
 
 namespace ArsenalBirdTest;
@@ -37,11 +38,13 @@ internal abstract class LedPilot : PilotBaseState
 	}
 
 	/// <summary>What it adds to its velocity to keep clear of the other drones. led: see Paths.Push.</summary>
-	protected Vector3 Others(Vector3 here, bool led = false)
+	protected Vector3 Others(Vector3 here, bool led = false) => Others(drone, here, led);
+
+	internal static Vector3 Others(Drone drone, Vector3 here, bool led = false)
 	{
 		var push = Vector3.zero;
-		foreach (var other in carrier.Flying)
-			if (other != drone && other.Craft != null) push += Paths.Push(here - other.Craft.rb.position, aircraft.rb.linearVelocity - other.Craft.rb.linearVelocity, led);
+		foreach (var other in drone.Carrier.Flying)
+			if (other != drone && other.Craft != null) push += Paths.Push(here - other.Craft.rb.position, drone.Craft.rb.linearVelocity - other.Craft.rb.linearVelocity, led);
 		return push;
 	}
 
@@ -50,6 +53,38 @@ internal abstract class LedPilot : PilotBaseState
 		controlInputs.throttle = Mathf.Clamp01(0.6f + (velocity.magnitude - aircraft.speed) * 0.05f);
 		controlInputs.customAxis1 = 1f;
 		aircraft.autopilot.AutoAim((aircraft.transform.position + velocity * 6f).ToGlobalPosition(), aimVelocity: true, ignoreCollisions: false, runwayAlign: false, 0.9f, 75f, followTerrain: false, 0f, Vector3.zero);
+	}
+}
+
+// In a fight the game's own pilot has the drone, and that knows nothing of the others: many that go for the same target would run into each other, or into each other's fire.
+[HarmonyPatch]
+internal static class FightPatches
+{
+	private const float Looks = 0.1f; // s between two looks round
+
+	[HarmonyPatch(typeof(AutopilotPlane), nameof(AutopilotPlane.AutoAim))]
+	[HarmonyPrefix]
+	private static void KeepsApart(AutopilotPlane __instance, ref GlobalPosition toDestination, ref bool aimVelocity)
+	{
+		var craft = __instance.aircraft;
+		if (Carrier.Of(craft) is not { } drone || craft.pilots[0].currentState is not AIPilotCombatModes) return;
+		if (Time.timeSinceLevelLoad >= drone.Looked + Looks) (drone.Looked, drone.Push) = (Time.timeSinceLevelLoad, LedPilot.Others(drone, craft.rb.position));
+		if (drone.Push.sqrMagnitude < 1f) return;
+		var way = (toDestination - craft.GlobalPosition()).normalized * Mathf.Max(craft.speed, 100f) + drone.Push * Paths.Fights;
+		(toDestination, aimVelocity) = (craft.GlobalPosition() + way.normalized * 3000f, true);
+	}
+
+	// shortcut: only her own drones, add other friendly aircraft if they get hit too
+	[HarmonyPatch(typeof(Pilot), nameof(Pilot.Fire))]
+	[HarmonyPrefix]
+	private static bool HoldsFire(Pilot __instance)
+	{
+		var craft = __instance.aircraft;
+		if (Carrier.Of(craft) is not { } drone || craft.weaponManager.currentWeaponStation is not { WeaponInfo: { gun: true } gun, Weapons: { Count: > 0 } guns } || guns[0] == null) return true;
+		Vector3 from = guns[0].transform.position, aim = guns[0].transform.forward;
+		foreach (var other in drone.Carrier.Flying)
+			if (other != drone && other.Craft != null && Paths.InTheWay(other.Craft.rb.position - from, other.Craft.rb.linearVelocity - craft.rb.linearVelocity, aim, gun.muzzleVelocity, gun.targetRequirements.maxRange * 1.5f)) return false;
+		return true;
 	}
 }
 
