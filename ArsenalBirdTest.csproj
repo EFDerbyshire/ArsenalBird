@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <!-- dotnet build -c Release -p:GameDir="<Nuclear Option folder>" -->
+    <PropertyGroup>
+        <TargetFramework>netstandard2.1</TargetFramework>
+        <Version>0.9.1</Version>
+        <AssemblyName>ArsenalBirdTest_$(Version)</AssemblyName>
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+        <NoWarn>MSB3277;CS0436;CS0649</NoWarn>
+        <LangVersion>latest</LangVersion>
+        <GenerateDependencyFile>false</GenerateDependencyFile>
+        <DebugType>embedded</DebugType>
+        <PathMap>$(MSBuildProjectDirectory)=/ArsenalBirdTest</PathMap>
+        <GameManagedDir>$(GameDir)/NuclearOption_Data/Managed</GameManagedDir>
+        <BepInExDir>$(GameDir)/BepInEx</BepInExDir>
+    </PropertyGroup>
+    <ItemGroup>
+        <Compile Remove="check/**;obj/**;bin/**"/>
+        <EmbeddedResource Include="art/model.bin;art/*-paint.jpg;art/*-relief.png;art/*-shine.png;art/hull.txt;art/bays.txt;art/pulse.txt;art/numbers.png;art/recall-icon.png;art/shield-icon.png;art/map-icon.png;LICENSE-C-75-Mothership.txt" LogicalName="%(Filename)%(Extension)"/>
+        <PackageReference Include="BepInEx.AssemblyPublicizer.MSBuild" Version="0.4.3" PrivateAssets="all"/>
+        <Reference Include="Assembly-CSharp" HintPath="$(GameManagedDir)/Assembly-CSharp.dll" Publicize="true" Private="false"/>
+        <Reference Include="com.nikkorap.blueprinter" HintPath="$(BepInExDir)/plugins/com.nikkorap.blueprinter/Blueprinter_2.2.2.dll" Publicize="true" Private="false"/>
+        <Reference Include="Mirage" HintPath="$(GameManagedDir)/Mirage.dll" Private="false"/>
+        <Reference Include="Unity.Collections" HintPath="$(GameManagedDir)/Unity.Collections.dll" Private="false"/>
+        <Reference Include="Unity.TextMeshPro" HintPath="$(GameManagedDir)/Unity.TextMeshPro.dll" Private="false"/>
+        <Reference Include="UniTask" HintPath="$(GameManagedDir)/UniTask.dll" Private="false"/>
+        <Reference Include="Rewired_Core" HintPath="$(GameManagedDir)/Rewired_Core.dll" Private="false"/>
+        <Reference Include="0Harmony" HintPath="$(BepInExDir)/core/0Harmony.dll" Private="false"/>
+        <Reference Include="BepInEx" HintPath="$(BepInExDir)/core/BepInEx.dll" Private="false"/>
+        <Reference Include="$(GameManagedDir)/UnityEngine*.dll" Private="false"/>
+    </ItemGroup>
+</Project>
