@@ -1,0 +1,1 @@
+cd "$(dirname "$0")"; mkdir -p obj; sed '/^internal sealed partial class Circling/,$d' ../../src/Wedge.cs > obj/Wedge.cs; if dotnet build -v q 2>&1 | grep error; then exit 1; fi; for i in 0 1 2 3 4 5 6 7 8 9 10; do dotnet bin/Debug/net8.0/home.dll ../../art/bays.txt $i & done; wait
