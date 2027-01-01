@@ -48,7 +48,30 @@ static class Home
             }
             Console.WriteLine($"escorts at {V}: all gone in {went.Max():0.0} s, least room {near:0.0} m ({who}){told}");
         }
-        if (a.Length < 2 || a[1] != "E") foreach (var (lean, climb, goal, sway) in a.Length > 1 ? new[] { all[int.Parse(a[1])] } : all) foreach (var seed in new[] { 1, 2 })
+        // ---- no round for one of their own: ahead, beside, behind, flying into the line of fire, out of it, beyond reach
+        foreach (var (there, goes, holds) in new[] { (new Vector3(5, 0, 400), default(Vector3), true), (new Vector3(60, 0, 400), default, false), (new Vector3(0, 0, -50), default, false), (new Vector3(80, 0, 400), new Vector3(-200, 0, 0), true), (new Vector3(5, 0, 800), new Vector3(200, 0, 0), false), (new Vector3(0, 0, 4000), default, false) })
+            if (Paths.InTheWay(there, goes, Vector3.forward, 1000, 2000) != holds) { bad++; Console.WriteLine($"WRONG: in the way at {there.x:0}, {there.z:0}"); }
+        // ---- forty or eighty let go at once to hunt the same target: the game's pilot turns each straight for it, Pilots.cs keeps them apart
+        if (a.Length < 2 || a[1] is "0" or "H") foreach (var many in new[] { 40, 80 }) foreach (var at in new[] { new Vector3(-9000, -5000, 15000), new Vector3(12000, -3000, 2000), new Vector3(2000, -6000, -9000), new Vector3(0, -3000, 30000) }) foreach (var apart in new[] { false, true })
+        {
+            var went = Ripple(bays); var ds = bays.Take(many).Select((_, b) => new D { b = b, p = bays[b] }).ToArray(); Vector3 ship = default, vel = Vector3.forward * 154; var near = 999f; var hit = new System.Collections.Generic.HashSet<int>(); var push = new Vector3[many]; var first = "";
+            for (var n = 0; n * dt < 90; n++)
+            {
+                var t = n * dt; ship += vel * dt;
+                foreach (var d in ds)
+                {
+                    var age = t - went[d.b]; if (age < 0) { d.p = ship + bays[d.b]; d.v = vel; continue; }
+                    if (age < Paths.Leaves) { d.v = vel + Paths.Drop(age) + Paths.Fan(d.b, bays[d.b].x < 0, age); d.p += d.v * dt; continue; }
+                    if ((n + d.b) % 3 == 0) { push[d.b] = default; if (apart) foreach (var o in ds) if (o != d && t - went[o.b] > Paths.Shown) push[d.b] += Paths.Push(d.p - o.p, d.v - o.v); }
+                    if ((at - d.p).magnitude < 2500) { d.p += d.v * dt; d.done = true; continue; } // by then it has fired and breaks away
+                    var has = d.v.magnitude; var dir = d.v / has; var want = ((at - d.p).normalized * MathF.Max(has, 100) + push[d.b] * Paths.Fights).normalized * 240; var acc = (want - d.v) / 2.5f; var f = Vector3.Dot(acc, dir);
+                    d.v += (dir * Mathf.Clamp(f, -1.2f * MathF.Max(1, has * has / 16900), 4.2f * (1 - has * has / 82944)) + Vector3.ClampMagnitude(acc - dir * f, 40)) * dt; d.p += d.v * dt;
+                }
+                foreach (var d in ds) foreach (var o in ds) if (d.b < o.b && !d.done && !o.done && t - went[d.b] > Paths.Leaves && t - went[o.b] > Paths.Leaves) { var r = (d.p - o.p).magnitude; near = MathF.Min(near, r); if (r < 9) { if (first == "") first = $"{d.b + 1} & {o.b + 1} at {t:0.0} s, {(at - d.p).magnitude:0} m off"; hit.Add(d.b); hit.Add(o.b); } }
+            }
+            Console.WriteLine($"{many} hunt at ({at.x:0}, {at.y:0}, {at.z:0}), {(apart ? "kept apart" : "as the game flies them")}: closest {near:0.0} m, {hit.Count} touched {first}"); if (apart && hit.Count > 0) bad++;
+        }
+        if (a.Length < 2 || a[1] is not ("E" or "H")) foreach (var (lean, climb, goal, sway) in a.Length > 1 ? new[] { all[int.Parse(a[1])] } : all) foreach (var seed in new[] { 1, 2 })
         {
             // The first time from all round; the second from beside her, where they escort her at 520 knots, and she slows down for them.
             var V = seed == 1 ? goal : 267f; var rnd = new Random(seed); float turned = 0, bank = lean, pitch = -Mathf.Atan2(climb, V) * 57.3f * 0.6f; Vector3 ship = default, spin = default, velocity = default; var calm = 0f; float high = -99, aside = 0;
