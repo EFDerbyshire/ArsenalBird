@@ -1,4 +1,4 @@
-"""Paints her two skins: top-/under- paint.jpg, relief.png, shine.png.  python3 art/build.py; python3 art/paint.py   (about a minute)
+"""Paints her two skins and the pulse lasers with their keels: top-/under-/mount- paint.jpg, relief.png, shine.png.  python3 art/build.py; python3 art/paint.py   (about a minute)
 Layout: skin.place(). Both halves of the wing share a picture, so nothing in it may be lettered. Colours are sRGB figures."""
 import os, pickle, sys
 import numpy as np
@@ -97,4 +97,36 @@ def paint(top):
     h = rise * 1.1 - 2.6 * np.clip(seam, 0, 1.3); h = h.reshape(N // 2, 2, N // 2, 2).mean((1, 3)); h = blur(h, .55); gy, gx = np.gradient(h); n = np.stack([-gx * .28, gy * .28, np.ones_like(h)], -1); n /= np.linalg.norm(n, axis=-1, keepdims=True)
     Image.fromarray(np.round(127.5 + 127.5 * n).astype('u1')).save(f'{here}/{name}-relief.png', optimize=True)
     m = (.44 + shine + .06 * big(np.clip(edge / 4, 0, 1)) - .1 * np.clip(seam, 0, 1) - .28 * dirt)[::2, ::2]; m = np.round(np.clip(m, 0, 1) * 40) / 40 * 255; Image.fromarray(np.stack([0 * m, 0 * m + 255, 0 * m, m], -1).astype('u1')).save(f'{here}/{name}-shine.png', optimize=True)
-paint(True); paint(False)
+def mount():   # skin.mount(): 54 x 27 m; the keel unrolled round v = 6, the ball (its window at v = 23), the rib round v = 25
+    W, H = 2048, 1024; d = W / 54; rng = np.random.default_rng(7); v, u = np.mgrid[0:H, 0:W] / d; w, t = skin.KEEL['full'].T; g = np.r_[0, np.cumsum(np.hypot(np.diff(w), np.diff(t)))]; side = g[2] + w[2] - np.abs(v - 6); deep = np.interp(side, g, t)   # how far down its side, how deep
+    soft = lambda sy, sx: (lambda a: a / a.std())(blur(rng.standard_normal((H, W)), (sy, sx), mode='wrap')); seam, pale, tone, dirt, rise = (np.zeros((H, W)) for _ in range(5)); ball = (v > 12.5) & (v < 23.5); keel = v < 12; rib = v > 23.5
+    def line(at, wide, on, k=1.): n = np.abs(at); seam[on & (n < wide)] = np.maximum(seam[on & (n < wide)], k); pale[on & (n >= wide) & (n < wide + .05)] = 1
+    mid = skin.KEEL['ends'][0] * -1 + 1; s = u - mid   # 0: under the ball's middle, growing to the back
+    joints = [-12.8, -3.75, 3.75, 11.25, 18.75, 31.8]
+    for i, (a, b) in enumerate(zip([-99] + joints, joints + [99])):
+        for lo, hi in ((0, g[1]), (g[1], g[2]), (g[2], 9)): f = keel & (s >= a) & (s < b) & (side >= lo) & (side < hi); tone[f] = rng.normal(0, 2.2) + (3 if hi == g[2] else 0); rise[f] = rng.normal(0, .3)
+    for q in joints: line(s - q, .085 if -4 < q < 20 else .05, keel)
+    line(side - g[1], .045, keel); pale[keel & (np.abs(side - g[2]) < .05)] = 1.2; line(side - .32, .03, keel, .6)
+    for q in (*np.arange(-12.4, 31.6, .5),):   # fasteners along its foot and beside the joints
+        seam[keel & (np.hypot(s - q, side - .17) < .045)] = .8
+    for q in joints:
+        for e in (-.22, .22):
+            for k in np.arange(.5, g[2], .3): seam[keel & (np.hypot(s - q - e, side - k) < .035)] = .7
+    def hatch(a, b, lo, hi, dark=0., on=keel): f = on & (s > a) & (s < b) & (side > lo) & (side < hi); tone[f] -= dark; e = np.maximum(np.maximum(a - s, s - b), np.maximum(lo - side, side - hi)); line(e, .03, on, .9); rise[f] += .5
+    hatch(-4.75, -4.3, 2.35, 2.9, 75); hatch(-9.6, -7.2, 1.75, 3.1, 4); hatch(5.2, 7.6, 1.8, 2.9, 5); hatch(12.6, 14.1, 1.8, 3.2, 3); hatch(21, 25.5, 1.75, 3.0, 4)   # the small dark one before the ball, and larger covers
+    for q in np.arange(13.0, 17.2, .32): f = keel & (np.abs(s - q) < .07) & (side > .6) & (side < 1.15); tone[f] -= 60   # a vent
+    e = deep - (skin.KEEL['full'][2, 1] - np.interp(np.abs(s), *skin.NOTCH_)); near = keel & (np.abs(s) < 3.4); rim = near & (e > -.16) & (np.abs(s) < 3.1); tone[rim] += 9; line(np.where(near & (np.abs(s) < 3.1), e + .18, 9), .03, keel, .9)   # a frame round the notch
+    dirt += keel * (.5 * np.exp(-side / .45) + .3 * np.exp(-np.maximum(-e, 0) / .8) * (np.abs(s) < 3.6) + .55 * np.exp(-np.clip(s - 2.6, 0, None) / 6) * (s > 2.6) * np.clip(soft(5, 90) * .5 + .6, 0, 1.6) * np.clip(side / g[2], 0, 1) ** 2)
+    for q in joints: dirt += keel * .3 * np.exp(-np.clip(s - q, 0, None) / .9) * (s > q) * np.clip(soft(4, 40) * .5 + .5, 0, 1.5)
+    a, b = (v - 13) * np.pi / 10, (u - 1) / 20 * 2 * np.pi; R = skin.BALL; lens = np.pi - skin.LENS; on = ball & (u < 21.6)   # the ball: angle from its collar, angle round it (0: to the side, a quarter: to the front)
+    line((a - 1.02) * R, .022, on); line((a - lens + .16) * R, .022, on); x_, y_ = np.sin(a) * np.cos(b) * R, np.sin(a) * np.sin(b) * R
+    line(np.where((a > 1.02) & (a < lens - .16), np.abs(x_) - .78, 9), .022, on); cheek = on & (np.abs(x_) > .78) & (a > 1.02) & (a < lens - .16); tone[cheek] -= 4; rise[cheek] -= .5
+    for k in range(24): seam[on & (np.hypot((a - .86) * R, ((b - k * np.pi / 12 + np.pi / 24) % (2 * np.pi) - np.pi / 24) * np.sin(.86) * R) < .035)] = .7
+    for k in range(12): seam[on & (np.hypot((a - lens + .08) * R, ((b - k * np.pi / 6 + np.pi / 12) % (2 * np.pi) - np.pi / 12) * np.sin(skin.LENS) * R) < .03)] = .8
+    dirt += on * (.45 * np.exp(-np.clip(a - .7, 0, None) / .16) + .3 * np.exp(-np.clip(lens - a, 0, None) / .1) + .05 * np.clip(soft(14, 18), 0, 2))
+    line(((u + 3) % 6) - 3, .05, rib); dirt += rib * .3 * np.exp(-np.maximum(1.05 - np.abs(v - 25), 0) / .25)
+    grey = np.where(ball, 205., 156.) + tone + (soft(9, 30) * 1.6 + soft(1.2, 14) * 1.1) * np.where(ball, .3, 1) - np.where(ball, 48, 62) * seam + 9 * pale * (seam == 0); grey *= 1 - .62 * (1 - np.exp(-np.clip(dirt, 0, None)))
+    rgb = np.stack([grey, grey * .997, grey * .98], -1) + rng.normal(0, 1, (H, W, 1)); Image.fromarray(np.clip(rgb, 0, 255).astype('u1')).save(f'{here}/mount-paint.jpg', quality=90, subsampling=0)
+    h = blur(rise * 1.2 - 2.6 * np.clip(seam, 0, 1.2), .7); gy, gx = np.gradient(h); n = np.stack([-gx * .4, gy * .4, np.ones_like(h)], -1); n /= np.linalg.norm(n, axis=-1, keepdims=True); Image.fromarray(np.round(127.5 + 127.5 * n).astype('u1')).save(f'{here}/mount-relief.png', optimize=True)
+    m = np.round(np.clip(np.where(ball, .58, .44) - .15 * seam - .25 * (1 - np.exp(-np.clip(dirt, 0, None))), 0, 1) * 40) / 40 * 255; Image.fromarray(np.stack([0 * m, 0 * m + 255, 0 * m, m], -1).astype('u1')).save(f'{here}/mount-shine.png', optimize=True)
+paint(True); paint(False); mount()

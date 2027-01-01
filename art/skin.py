@@ -63,6 +63,7 @@ class Kit:
             s.parts.append((sec if isinstance(sec, str) else sec(k), paint, q[f], n if k > 0 else n[:, ::-1], UV[f]))
     def loft(s, sec, paint, rings, UV=None, edge=38, both=True, ends=True, closed=True, flip=False, see=None, away=None):   # rings: stations x points x 3
         R = A(rings, float); m, n = R.shape[:2]; i = np.arange(m * n).reshape(m, n); j = np.roll(i, -1, 1) if closed else i[:, 1:]; i_ = i if closed else i[:, :-1]
+        UV = None if UV is None else A(UV, float).reshape(-1, 2)
         q = np.stack([i_[:-1], i_[1:], j[1:], j[:-1]], -1).reshape(-1, 4); F = np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]]); V = R.reshape(-1, 3)
         if ends:
             e = []
@@ -82,6 +83,9 @@ class Kit:
 HEX = lambda w, l, tip: A([(-w, -l), (0, -l - tip), (w, -l), (w, l), (0, l + tip), (-w, l)], float)   # a cell's outline: half width, half length of its sides, how far its points reach on
 CELL = dict(w=4.05, l=5.3, tip=2.7); RIM = .4; OUT = 4.2   # OUT: how much further behind the wing the big engines end than the small ones, drawn size
 LAUNCHERS = ((13.2, 15.5), (36.5, 11), (47, 33), (80.5, -2.8), (140, -13.7), (218, -20.7)); BALLS = ((185, False),)   # only under the wings
+KEEL = dict(ends=(-16.3, -12.8, 31.8, 35.5), rib=A([(.9, 0), (.74, .14), (.55, .35)]), full=A([(2.05, 0), (1.65, 1.35), (1.15, 3.5)]))   # what a pulse laser hangs from: where it grows out of its rib and is whole again, behind the ball, m; half width and depth at the wing, at its crease, at its underside
+NOTCH_ = ([0, 1.35, 2.35, 2.9], [1.25, 1.25, .6, 0]); BALL, LENS = 1.7, .38   # the notch: how deep, that far before and behind the ball; the ball's radius, half the angle its window takes
+MOUNT, GLASS = 'Laser mount', 'Lens'; mount = lambda u, v: np.stack([np.asarray(u) / 54, np.asarray(v) / 27], -1) * SIDE   # their picture is 54 x 27 m: the keel unrolled, under it the ball and the rib
 def side(k): return 'starboard' if k > 0 else 'port'
 ZONES = [(42, 100, 6), (112, 179, 6), (191, 256, 6)]   # where the flaps are, drawn size, and how many
 HINGE = .8
@@ -262,14 +266,29 @@ def build(sh):
         K.box(sec, TOP, spot([(0, 1.6, 1.83)])[0], (1.9, 2.1, .12), A([ax, ay, az]), both=True, taper=.9); K.box(sec, DARK, spot([(0, 1.6, 1.87)])[0], (1.45, 1.6, .09), A([ax, ay, az]), both=True)
         for q in np.linspace(-.6, .6, 6): K.box(sec, PALE, spot([(0, 1.6 + q, 1.91)])[0], (1.45, .1, .1), A([ax, ay, az]), both=True)
         for q in range(4): K.box(sec, DARK, spot([(-1.8 + 1.2 * q, 7.2, .01)])[0], (.16, .55, .06), A([ax, ay, az]), both=True)
-    # ---- the pulse lasers: a white ball on a long raised strip; where they are goes to pulse.txt
+    # ---- the pulse lasers: a white ball in a notch of a deep keel, which runs out to the front and back in a low rib; where they are goes to pulse.txt
     for x, top in BALLS:
-        X_ = x * S; d = 1 if top else -1; le, te = float(sh.le(X_)), float(sh.te(X_)); ys = np.linspace(le - .28 * (le - te), le - .68 * (le - te), 15); sec = lambda k: wing(X_ - .01) + side(k); h = lambda a, y: float(sh.z(X_ + a, y, top))
-        rise = lambda i: .95 * min(1, i / 2, (14 - i) / 2) + .03
-        K.loft(sec, TOP if top else UNDER, [[(X_ + a, y, h(a, y) + d * (rise(i) if abs(a) < 1.2 else -.3)) for a in (-1.5, -1.1, 1.1, 1.5)] for i, y in enumerate(ys)], edge=25)
-        for i in range(3, 13, 2): K.box(sec, DARK, (X_, ys[i], h(0, ys[i]) + d * .95), (2.3, .16, .1), both=True)
-        R = 1.7; c = A((X_, ys[4], h(0, ys[4]) + d * 2.5)); t_ = np.linspace(0, TAU, 25)[:-1]; rows = lambda r, a0, a1, n: [np.column_stack([c[0] + r * np.cos(a) * np.cos(t_), c[1] + r * np.cos(a) * np.sin(t_), np.full(24, c[2] + d * r * np.sin(a))]) for a in np.linspace(a0, a1, n)]
-        K.box(sec, DARK, c - (0, 0, d * 1.5), (2.9, 3.6, .9), both=True, taper=.8); K.loft(sec, WHITEBAR, rows(R, -1.5, 1.3, 15), edge=60); K.loft(sec, DARK, rows(R + .03, 1.32, 1.56, 3), edge=60)
+        X_ = x * S; d = 1 if top else -1; le, te = float(sh.le(X_)), float(sh.te(X_)); sec = lambda k: wing(X_ - .01) + side(k); y0 = le - .3943 * (le - te); h = lambda a, y: float(sh.z(X_ + a, y, top)); far = lambda e: (X_ + 300 * e, y0, h(0, y0) + d * 90)
+        def ring(y, e):   # one side of its section, from the wing down: where, and where in its picture
+            f = np.interp(y0 - y, KEEL['ends'], [0, 1, 1, 0]); w, t = (KEEL['rib'] * (1 - f) + KEEL['full'] * f).T; cut = np.interp(abs(y - y0), *NOTCH_) * (f == 1); g = np.r_[0, np.cumsum(np.hypot(np.diff(w), np.diff(t)))]
+            t1 = t[2] - cut; w1, g1 = np.interp(t1, t, w), np.interp(t1, t, g); mid = h(0, y); P = A([(X_ + e * (w[0] + .1), y, h(e * (w[0] + .1), y) - d * .4), (X_ + e * w[1], y, mid + d * t[1]), (X_ + e * w1, y, mid + d * t1)]); return P, e * (g[2] + w[2] - A([0, g[1], g1]))
+        a_, b_, c_, d_ = (y0 - q for q in KEEL['ends']); cuts = [y0 + e * q for q in NOTCH_[0] for e in (1, -1)]; u0 = y0 - KEEL['ends'][0] + 1
+        for ys, v0 in ((np.linspace(le - .4, a_, 9), 25.), (np.unique(np.r_[a_, b_, c_, d_, np.linspace(b_, c_, 19), cuts])[::-1], 6.), (np.linspace(d_, te + 5, 7), 25.)):
+            R_ = {e: [ring(y, e) for y in ys] for e in (1, -1)}; pic = lambda y, v: mount(np.full(np.shape(v), (u0 if v0 < 20 else ys[0]) - y), v0 + v)
+            for e in (1, -1): K.loft(sec, MOUNT, [q for q, _ in R_[e]], [pic(y, v) for y, (_, v) in zip(ys, R_[e])], edge=12, ends=False, closed=False, see=far(e))
+            for i in range(len(ys) - 1):   # the underside, and the roof and ends of the notch
+                inside = v0 < 20 and abs(ys[i:i + 2].mean() - y0) < NOTCH_[0][-1]; K.loft(sec, CELL_ if inside else MOUNT, [[R_[-1][k][0][2], R_[1][k][0][2]] for k in (i, i + 1)], None if inside else [pic(ys[k], A([R_[-1][k][1][2], R_[1][k][1][2]])) for k in (i, i + 1)], edge=12, ends=False, closed=False, see=(X_, ys[i:i + 2].mean(), h(0, y0) + d * 90))
+            if v0 > 20: k = 0 if ys[0] > y0 else -1; q = np.concatenate([R_[1][k][0], R_[-1][k][0][::-1]]); K.add(sec, MOUNT, q, [(0, i, i + 1) for i in range(1, 5)], pic(ys[k], np.r_[R_[1][k][1], R_[-1][k][1][::-1]]), out=q.mean(0) - (0, 9 if k == 0 else -9, 0))
+        deep = KEEL['full'][2, 1]; roof = h(0, y0) + d * (deep - NOTCH_[1][0]); R = BALL; c = A((X_, y0, h(0, y0) + d * (deep + 1.5))); t_ = np.linspace(0, TAU, 41)
+        turned = lambda prof: [np.column_stack([c[0] + r * np.cos(t_), c[1] + r * np.sin(t_), np.full(41, c[2] + d * z)]) for r, z in prof]
+        def lathe(paint, prof, pic=None, edge=30, see=None, mid=0.): K.loft(sec, paint, turned(prof), pic, edge=edge, ends=False, closed=False, **(dict(away=c + (0, 0, d * mid)) if see is None else dict(see=see)))
+        below = c + (0, 0, d * 400); q = np.linspace(np.arcsin(.66), np.pi - LENS, 19); lathe(MOUNT, [(R * np.sin(a), -R * np.cos(a)) for a in q], [mount(1 + 20 * t_ / TAU, np.full(41, 13 + 10 * a / np.pi)) for a in q], 60)
+        low = R * np.cos(LENS); r = R * np.sin(LENS); lathe(PALE, [(r, low), (r - .05, low + .03), (r - .13, low + .03)], see=below); lathe(DARK, [(r - .13, low + .03), (r - .17, low - .2)], see=c + (0, 0, d * low)); lathe(GLASS, [((r - .17) * np.cos(a), low - .2 + .12 * np.sin(a)) for a in np.linspace(0, 1.5, 6)], edge=60, see=below)
+        lathe(WHITEBAR, [(1.12, -1.2), (1.12, -1.72)], mid=-1.46); lathe(WHITEBAR, [(1.12, -1.72), (1.3, -1.78), (1.3, -2.0), (1.24, -2.06)], mid=-1.9); lathe(DARK, [(1.24, -2.06), (1.4, -2.1), (1.4, -2.85)], mid=-2.5)   # its collar, a flange, the ring it turns in
+        for a in np.arange(16) * TAU / 16: K.box(sec, PALE, c + (1.31 * np.cos(a), 1.31 * np.sin(a), -d * 1.89), (.07, .07, .1), both=True)
+        for e in (1, -1):
+            for s_ in (1, -1): K.box(sec, DARK, (X_ + e * .75, y0 + s_ * 1.62, roof + d * .12), (.34, .5, .6), both=True)   # the drives that turn it
+            K.box(sec, PALE, (X_ + e * .3, y0 + e * 2.15, roof + d * .5), (.12, .9, .12), both=True)
         for k in (1, -1): sh.pulses.append((sec(k), k * c[0], c[1], c[2], top))
     # ---- lamps: wing tips, tail, and a row along the wing
     tipx = half - .4; ty = float(sh.y(tipx, .3)); tz = float(sh.z(tipx, ty, True))

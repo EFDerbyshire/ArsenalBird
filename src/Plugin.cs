@@ -18,7 +18,7 @@ namespace ArsenalBirdTest;
 [BepInPlugin("shire.arsenalbirdtest", "Arsenal Bird (Test)", Version)]
 public class Plugin : BaseUnityPlugin
 {
-	internal const string Version = "0.9.1";
+	internal const string Version = "0.9.2";
 	internal static ManualLogSource Log;
 	internal static ConfigEntry<float> RearmSeconds, ReplaceSeconds, PerKilogram;
 	internal static ConfigEntry<KeyCode> ShieldKey;

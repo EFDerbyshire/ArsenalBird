@@ -82,7 +82,8 @@ LASER = (0, skin.EYE[0] * S, float(shape.z(0, skin.EYE[0] * S, False)) + 1.7)
 def ball(c, r): m = trimesh.creation.icosphere(2, r); m.apply_translation(c); return m
 # ---- writing
 PAINT = [('Skin top', 'top', [1, 1, 1, 1], [0, 0]), ('Skin under', 'under', [1, 1, 1, 1], [0, 0]), ('Dark grey', '', [.045, .049, .053, 1], [.2, .35]), ('Blade', '', [.012, .012, .013, 1], [0, .45]), ('Tip yellow', '', [.62, .36, .03, 1], [0, .4]), ('Pale metal', '', [.3, .31, .32, 1], [.3, .4]), ('Rack white', '', [.5, .5, .49, 1], [0, .4]),
-    ('Cell grey', '', [.1, .105, .11, 1], [.3, .4]), ('Bay light', 'glow', [1, .62, .3, 1], [0, 0]), ('Lamp red', 'glow', [1, .03, .015, 1], [0, 0]), ('Lamp green', 'glow', [.03, 1, .15, 1], [0, 0]), ('Lamp white', 'glow', [1, .93, .8, 1], [0, 0])]   # second: its pictures (paint.py), or a lamp
+    ('Cell grey', '', [.1, .105, .11, 1], [.3, .4]), ('Bay light', 'glow', [1, .62, .3, 1], [0, 0]), ('Lamp red', 'glow', [1, .03, .015, 1], [0, 0]), ('Lamp green', 'glow', [.03, 1, .15, 1], [0, 0]), ('Lamp white', 'glow', [1, .93, .8, 1], [0, 0]),
+    ('Laser mount', 'mount', [1, 1, 1, 1], [0, 0]), ('Lens', '', [.012, .016, .035, 1], [.1, .92])]   # second: its pictures (paint.py), or a lamp
 NUM = {q[0]: i for i, q in enumerate(PAINT)}
 turn = lambda Q: np.stack([Q[..., 0], Q[..., 2], Q[..., 1]], -1); nodes = []
 def flat(paint, m): T = m.triangles.astype(float); return paint, T, np.repeat(m.face_normals.astype(float)[:, None], 3, 1), np.zeros((len(T), 3, 2))
